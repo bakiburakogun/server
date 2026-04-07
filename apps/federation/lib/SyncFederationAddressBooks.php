@@ -49,6 +49,12 @@ class SyncFederationAddressBooks {
 			try {
 				$syncToken = $oldSyncToken;
 
+				$book = $this->syncService->ensureSystemAddressBookExists($targetPrincipal, $targetBookId, $targetBookProperties);
+				$addressBookId = $book['id'];
+				if ($full) {
+					$this->syncService->markCardsAsPending($addressBookId);
+				}
+
 				do {
 					[$syncToken, $truncated] = $this->syncService->syncRemoteAddressBook(
 						$url,
@@ -61,6 +67,10 @@ class SyncFederationAddressBooks {
 						$targetBookProperties
 					);
 				} while ($truncated);
+
+				if ($full) {
+					$this->syncService->deletePendingCards($addressBookId);
+				}
 
 				if ($syncToken !== $oldSyncToken) {
 					$this->dbHandler->setServerStatus($url, TrustedServers::STATUS_OK, $syncToken);
