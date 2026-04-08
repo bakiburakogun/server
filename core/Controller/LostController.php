@@ -159,11 +159,7 @@ class LostController extends Controller {
 			return new JSONResponse($this->error($this->l10n->t('Unsupported email length (>255)')));
 		}
 
-		Util::emitHook(
-			'\OCA\Files_Sharing\API\Server2Server',
-			'preLoginNameUsedAsUserName',
-			['uid' => &$user]
-		);
+		$user = $this->userManager->getUserNameFromLoginName($user);
 
 		// FIXME: use HTTP error codes
 		try {

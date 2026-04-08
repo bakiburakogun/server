@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\User_LDAP\AppInfo;
 
 use Closure;
+use OCA\Files_External\Event\LoadAdditionalBackendEvent;
 use OCA\Files_External\Service\BackendService;
 use OCA\User_LDAP\Events\GroupBackendRegistered;
 use OCA\User_LDAP\Events\UserBackendRegistered;
@@ -18,6 +19,7 @@ use OCA\User_LDAP\Handler\ExtStorageConfigHandler;
 use OCA\User_LDAP\Helper;
 use OCA\User_LDAP\ILDAPWrapper;
 use OCA\User_LDAP\LDAP;
+use OCA\User_LDAP\Listener\LoadAdditionalBackendListener;
 use OCA\User_LDAP\LoginListener;
 use OCA\User_LDAP\Notification\Notifier;
 use OCA\User_LDAP\SetupChecks\LdapConnection;
@@ -76,6 +78,7 @@ class Application extends App implements IBootstrap {
 			false
 		);
 		$context->registerEventListener(PostLoginEvent::class, LoginListener::class);
+		$context->registerEventListener(LoadAdditionalBackendEvent::class, LoadAdditionalBackendListener::class);
 		$context->registerSetupCheck(LdapInvalidUuids::class);
 		$context->registerSetupCheck(LdapConnection::class);
 	}
@@ -83,7 +86,7 @@ class Application extends App implements IBootstrap {
 	public function boot(IBootContext $context): void {
 		$context->injectFn(function (
 			INotificationManager $notificationManager,
-			IAppContainer $appContainer,
+			ContainerInterface $appContainer,
 			IEventDispatcher $dispatcher,
 			IUserManager $userManager,
 			IGroupManager $groupManager,
@@ -100,32 +103,10 @@ class Application extends App implements IBootstrap {
 				$groupManager->addBackend($groupBackend);
 
 				$userBackendRegisteredEvent = new UserBackendRegistered($userBackend, $userPluginManager);
-				$dispatcher->dispatch('OCA\\User_LDAP\\User\\User::postLDAPBackendAdded', $userBackendRegisteredEvent);
 				$dispatcher->dispatchTyped($userBackendRegisteredEvent);
 				$groupBackendRegisteredEvent = new GroupBackendRegistered($groupBackend, $groupPluginManager);
 				$dispatcher->dispatchTyped($groupBackendRegisteredEvent);
 			}
 		});
-
-		$context->injectFn(Closure::fromCallable([$this, 'registerBackendDependents']));
-
-		Util::connectHook(
-			'\OCA\Files_Sharing\API\Server2Server',
-			'preLoginNameUsedAsUserName',
-			'\OCA\User_LDAP\Helper',
-			'loginName2UserName'
-		);
-	}
-
-	private function registerBackendDependents(IAppContainer $appContainer, IEventDispatcher $dispatcher): void {
-		$dispatcher->addListener(
-			'OCA\\Files_External::loadAdditionalBackends',
-			function () use ($appContainer): void {
-				$storagesBackendService = $appContainer->get(BackendService::class);
-				$storagesBackendService->registerConfigHandler('home', function () use ($appContainer) {
-					return $appContainer->get(ExtStorageConfigHandler::class);
-				});
-			}
-		);
 	}
 }
